@@ -22,7 +22,7 @@ permissions:
 
 jobs:
   terraform-plan:
-    name: Terraform Plan - ${{ github.base_ref == 'develop' && 'Dev' || 'Prod' }}
+    name: Env / ${{ github.base_ref == 'develop' && 'Dev' || 'Prod' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
