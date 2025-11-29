@@ -58,6 +58,7 @@ module "db" {
   identifier = var.identifier
 
   subnet_ids             = module.vpc.database_subnets
+  create_db_subnet_group = true
   vpc_security_group_ids = [module.db_sg.security_group_id]
 
   engine                = var.engine

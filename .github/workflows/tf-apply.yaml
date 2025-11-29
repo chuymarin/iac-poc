@@ -11,7 +11,7 @@ on:
 
 env:
   TF_VERSION: "latest"
-  TF_WORKING_DIR: ${{ github.ref == 'refs/heads/develop' && './envs/dev' || './envs/prod' }}  # ← Corregir
+  TF_WORKING_DIR: ${{ github.ref == 'refs/heads/develop' && './envs/dev' || './envs/prod' }}
   ENVIRONMENT: ${{ github.ref == 'refs/heads/develop' && 'dev' || 'prod' }} 
   AWS_REGION: "us-east-1"
   AWS_IAM_ROLE: ${{ secrets.AWS_IAM_ROLE_ARN }}
@@ -19,6 +19,7 @@ env:
 permissions:
   id-token: write
   contents: read
+  pull-requests: write
 
 jobs:
   terraform-apply:
@@ -30,8 +31,8 @@ jobs:
 
       - name: Display Environment Info
         run: |
-          echo "🌍 Environment: ${{ env.ENVIRONMENT }}"
-          echo "📁 Working Directory: ${{ env.TF_WORKING_DIR }}"
+          echo "Environment: ${{ env.ENVIRONMENT }}"
+          echo "Working Directory: ${{ env.TF_WORKING_DIR }}"
 
       - name: Configure AWS credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@v4
@@ -43,6 +44,7 @@ jobs:
         uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
 
       - name: Terraform Init
         run: terraform init
@@ -52,6 +54,78 @@ jobs:
         run: terraform validate
         working-directory: ${{ env.TF_WORKING_DIR }}
 
-      - name: Terraform Apply
-        run: terraform apply -auto-approve
+      - name: Terraform Plan
+        id: plan
+        run: terraform plan -no-color -out=tfplan
         working-directory: ${{ env.TF_WORKING_DIR }}
+
+      - name: Terraform Apply
+        id: apply
+        run: terraform apply -auto-approve -no-color tfplan
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        continue-on-error: true
+
+      - name: Comment Result
+        if: always()
+        uses: actions/github-script@v7
+        env:
+          APPLY: "${{ steps.apply.outputs.stdout }}"
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const applyOutput = process.env.APPLY || '';
+            const lines = applyOutput.split('\n');
+            const filteredLines = lines.filter(line => 
+              line.includes('# module') ||
+              line.trim().startsWith('#') ||
+              line.trim().startsWith('Apply complete!') ||
+              line.trim().startsWith('Error:') ||
+              line.trim().startsWith('Warning:')
+            );
+            const filteredOutput = filteredLines.join('\n');
+            
+            const status = '${{ steps.apply.outcome }}' === 'success' ? 'Success' : 'Failed';
+            const output = `## Terraform Apply - ${{ env.ENVIRONMENT }} - ${status}
+            
+            Terraform will perform the following actions:
+            
+            \`\`\`
+            ${filteredOutput || applyOutput}
+            \`\`\`
+            `;
+            
+            const { data: prs } = await github.rest.repos.listPullRequestsAssociatedWithCommit({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              commit_sha: context.sha,
+            });
+            
+            if (prs.length > 0) {
+              const pr = prs[0];
+              const { data: comments } = await github.rest.issues.listComments({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: pr.number,
+              });
+              
+              const botComment = comments.find(comment => 
+                comment.user.type === 'Bot' && 
+                comment.body.includes('Terraform Apply')
+              );
+              
+              if (botComment) {
+                await github.rest.issues.updateComment({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  comment_id: botComment.id,
+                  body: output
+                });
+              } else {
+                await github.rest.issues.createComment({
+                  issue_number: pr.number,
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  body: output
+                });
+              }
+            }
