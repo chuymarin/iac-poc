@@ -1,0 +1,61 @@
+name: Terraform Plan
+on:
+  pull_request:
+    branches:
+      - develop
+      - main
+    paths:
+      - envs/**
+      - modules/**
+      - .github/workflows/tf-plan.yaml
+
+env:
+  TF_VERSION: "latest"
+  TF_WORKING_DIR: ${{ github.base_ref == 'develop' && './envs/dev' || './envs/prod' }}
+  ENVIRONMENT: ${{ github.base_ref == 'develop' && 'dev' || 'prod' }}
+  AWS_REGION: "us-east-1"
+  AWS_IAM_ROLE: ${{ secrets.AWS_IAM_ROLE_ARN }}
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  terraform-plan:
+    name: Terraform Plan - ${{ github.base_ref == 'develop' && 'Dev' || 'Prod' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Display Environment Info
+        run: |
+          echo "🌍 Environment: ${{ env.ENVIRONMENT }}"
+          echo "📁 Working Directory: ${{ env.TF_WORKING_DIR }}"
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.AWS_IAM_ROLE }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Terraform Format
+        run: terraform fmt -check -recursive
+        working-directory: ${{ env.TF_WORKING_DIR }}
+
+      - name: Terraform Init
+        run: terraform init
+        working-directory: ${{ env.TF_WORKING_DIR }}
+
+      - name: Terraform Validate
+        run: terraform validate
+        working-directory: ${{ env.TF_WORKING_DIR }}
+
+      - name: Terraform Plan
+        run: terraform plan
+        working-directory: ${{ env.TF_WORKING_DIR }}
