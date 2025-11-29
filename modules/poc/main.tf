@@ -16,8 +16,8 @@ module "vpc" {
   one_nat_gateway_per_az = true
 
   tags = merge(
-    { 
-        Name = var.name,
+    {
+      Name = var.name,
     },
     var.tags,
     var.vpc_tags

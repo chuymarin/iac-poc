@@ -8,6 +8,6 @@ module "poc" {
   database_subnets = local.vpc.database_subnets
   public_subnets   = local.vpc.public_subnets
 
-  tags = {}
+  tags     = {}
   vpc_tags = {}
 }
