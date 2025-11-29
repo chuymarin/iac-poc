@@ -56,7 +56,7 @@ module "db" {
   source = "terraform-aws-modules/rds/aws"
 
   identifier = var.identifier
-  
+
   subnet_ids             = module.vpc.database_subnets
   vpc_security_group_ids = [module.db_sg.security_group_id]
 
