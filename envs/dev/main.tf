@@ -23,6 +23,11 @@ module "poc" {
   username              = local.rds.username
   port                  = local.rds.port
 
+  # EC2 Values
+  ami           = local.ec2.ami
+  instance_type = local.ec2.instance_type
+  key_name      = local.ec2.key_name
+
   tags = {}
 
 }

@@ -83,5 +83,26 @@ module "db" {
 }
 
 # EC2
+module "ec2" {
+  source  = "terraform-aws-modules/ec2-instance/aws"
+  count   = length(var.azs)
+
+  name                   = "instance-${var.azs[count.index]}"
+  ami                    = var.ami
+  instance_type          = var.instance_type
+  key_name               = var.key_name
+  subnet_id              = module.vpc.private_subnets[count.index]
+  vpc_security_group_ids = [module.ec2_sg.security_group_id]
+  create_security_group  = false
+  user_data              = var.user_data_script_path != null ? base64encode(file("${path.module}/${var.user_data_script_path}")) : null
+
+  tags = merge(
+    {
+      Name = "instance-${var.azs[count.index]}",
+    },
+    var.tags,
+    var.ec2_instance_tags
+  )
+}
 
 # Route53
