@@ -27,6 +27,31 @@ module "vpc" {
 # SG
 
 # RDS
+module "db" {
+  source = "terraform-aws-modules/rds/aws"
+
+  identifier = var.identifier
+
+  engine                = var.engine
+  engine_version        = var.engine_version
+  major_engine_version  = var.major_engine_version
+  family                = var.family
+  instance_class        = var.instance_class
+  allocated_storage     = var.allocated_storage
+  max_allocated_storage = var.max_allocated_storage
+
+  db_name  = var.db_name
+  username = var.username
+  port     = var.port
+
+  tags = merge(
+    {
+      Name = var.name,
+    },
+    var.tags,
+    var.db_instance_tags
+  )
+}
 
 # EC2
 
