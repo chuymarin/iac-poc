@@ -84,9 +84,9 @@ module "db" {
 
 # EC2
 module "ec2" {
-  source  = "terraform-aws-modules/ec2-instance/aws"
-  count   = length(var.azs)
-  
+  source = "terraform-aws-modules/ec2-instance/aws"
+  count  = length(var.azs)
+
   name                   = "instance-${count.index}"
   ami                    = var.ami
   instance_type          = var.instance_type
