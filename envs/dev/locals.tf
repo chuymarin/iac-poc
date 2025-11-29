@@ -1,7 +1,7 @@
 locals {
     region      = "us-east-1" 
-    application = "poc"
     owner       = "chuymarin"
+    repository  = "iac-poc"
     environment = "dev"
 
     vpc = {

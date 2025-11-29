@@ -3,8 +3,8 @@ provider "aws" {
 
   default_tags {
     tags = {
-      Application  = local.application
       Owner        = local.owner
+      Repository   = local.repository
       Environment  = local.environment
       Terraform    = "true"
     }
