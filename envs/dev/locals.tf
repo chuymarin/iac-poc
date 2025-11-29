@@ -28,4 +28,10 @@ locals {
     username = "iac_poc_db"
     port     = 5432
   }
+
+  ec2 = {
+    ami           = data.aws_ami.amazon_linux.id
+    instance_type = "t3.micro"
+    key_name      = "chuymarin"
+  }
 }

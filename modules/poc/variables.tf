@@ -131,3 +131,36 @@ variable "db_instance_tags" {
   type        = map(string)
   default     = {}
 }
+
+################################################################################
+# EC2
+################################################################################
+variable "ami" {
+  description = "ID of AMI to use for the instance"
+  type        = string
+  default     = null
+}
+
+variable "instance_type" {
+  description = "The type of instance to start"
+  type        = string
+  default     = "t3.micro"
+}
+
+variable "key_name" {
+  description = "Key name of the Key Pair to use for the instance; which can be managed using the `aws_key_pair` resource"
+  type        = string
+  default     = null
+}
+
+variable "user_data_script_path" {
+  description = "Path to the user_data script file relative to the module directory"
+  type        = string
+  default     = "scripts/user_data.sh"
+}
+
+variable "ec2_instance_tags" {
+  description = "Additional tags for the EC2 instance"
+  type        = map(string)
+  default     = {}
+}
