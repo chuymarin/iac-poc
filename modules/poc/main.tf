@@ -46,7 +46,7 @@ module "db" {
 
   tags = merge(
     {
-      Name = var.name,
+      Name = var.identifier,
     },
     var.tags,
     var.db_instance_tags

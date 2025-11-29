@@ -22,7 +22,7 @@ permissions:
 
 jobs:
   terraform-apply:
-    name: Terraform Apply - ${{ github.ref == 'refs/heads/develop' && 'Dev' || 'Prod' }}
+    name: Env / ${{ github.ref == 'refs/heads/develop' && 'Dev' || 'Prod' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
