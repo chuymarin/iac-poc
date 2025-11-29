@@ -131,3 +131,15 @@ variable "db_instance_tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "subnet_ids" {
+  description = "A list of VPC subnet IDs"
+  type        = list(string)
+  default     = []
+}
+
+variable "vpc_security_group_ids" {
+  description = "List of VPC security groups to associate"
+  type        = list(string)
+  default     = []
+}
