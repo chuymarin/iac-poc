@@ -25,7 +25,7 @@ locals {
     max_allocated_storage = 10
 
     db_name  = "iacpocdb"
-    username = "iac-poc-db"
+    username = "iac_poc_db"
     port     = 5432
   }
 }
