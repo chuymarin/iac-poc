@@ -25,18 +25,45 @@ module "vpc" {
 }
 
 # SG
-module "ec2_sg" {
+module "alb_sg" {
   source = "terraform-aws-modules/security-group/aws//modules/http-80"
 
-  name        = "ec2-sg"
-  description = "Security group for ec2-sg with HTTP ports open within VPC"
+  name        = "alb-sg"
+  description = "Security group for ALB with HTTP port open from internet"
   vpc_id      = module.vpc.vpc_id
 
-  ingress_cidr_blocks = [var.cidr]
+  ingress_cidr_blocks = ["0.0.0.0/0"]
+}
+
+module "ec2_sg" {
+  source = "terraform-aws-modules/security-group/aws"
+
+  name        = "ec2-sg"
+  description = "Security group for EC2 with HTTP port open only from ALB"
+  vpc_id      = module.vpc.vpc_id
+
+  ingress_with_source_security_group_id = [
+    {
+      from_port                = 80
+      to_port                  = 80
+      protocol                 = "tcp"
+      source_security_group_id = module.alb_sg.security_group_id
+      description              = "HTTP from ALB"
+    }
+  ]
+
+  egress_rules = ["all-all"]
+
+  tags = merge(
+    {
+      Name = "ec2-sg"
+    },
+    var.tags
+  )
 }
 
 module "db_sg" {
-  source = "terraform-aws-modules/security-group/aws//modules/postgresql"
+  source = "terraform-aws-modules/security-group/aws"
 
   name        = "db-sg"
   description = "Security group for db-sg with Postgresql ports open from ec2_sg"
@@ -44,12 +71,23 @@ module "db_sg" {
 
   ingress_with_source_security_group_id = [
     {
-      rule                     = "postgresql-tcp"
+      from_port                = 5432
+      to_port                  = 5432
+      protocol                 = "tcp"
       source_security_group_id = module.ec2_sg.security_group_id
+      description              = "PostgreSQL from EC2"
     }
   ]
-}
 
+  egress_rules = ["all-all"]
+
+  tags = merge(
+    {
+      Name = "db-sg"
+    },
+    var.tags
+  )
+}
 
 # RDS
 module "db" {
@@ -73,6 +111,8 @@ module "db" {
   username = var.username
   port     = var.port
 
+  manage_master_user_password = true
+
   tags = merge(
     {
       Name = var.identifier,
@@ -82,10 +122,36 @@ module "db" {
   )
 }
 
+locals {
+  db_secret_name = try(
+    join("-", slice(split("-", split("secret:", module.db.db_instance_master_user_secret[0].secret_arn)[1]), 0, length(split("-", split("secret:", module.db.db_instance_master_user_secret[0].secret_arn)[1])) - 1)),
+    ""
+  )
+}
+
+# IAM Instance Profile using existing role
+data "aws_caller_identity" "current" {}
+
+data "aws_iam_role" "ec2_role" {
+  name = var.iam_role_name
+}
+
+resource "aws_iam_instance_profile" "ec2_profile" {
+  name = "${var.name}-ec2-profile"
+  role = data.aws_iam_role.ec2_role.name
+
+  tags = merge(
+    {
+      Name = "${var.name}-ec2-profile"
+    },
+    var.tags
+  )
+}
+
 # EC2
 module "ec2" {
-  source  = "terraform-aws-modules/ec2-instance/aws"
-  count   = length(var.azs)
+  source = "terraform-aws-modules/ec2-instance/aws"
+  count  = length(var.azs)
 
   name                   = "instance-${var.azs[count.index]}"
   ami                    = var.ami
@@ -94,7 +160,14 @@ module "ec2" {
   subnet_id              = module.vpc.private_subnets[count.index]
   vpc_security_group_ids = [module.ec2_sg.security_group_id]
   create_security_group  = false
-  user_data              = var.user_data_script_path != null ? base64encode(file("${path.module}/${var.user_data_script_path}")) : null
+  iam_instance_profile   = aws_iam_instance_profile.ec2_profile.name
+  user_data = var.user_data_script_path != null && var.s3_bucket_name != null ? base64encode(templatefile("${path.module}/${var.user_data_script_path}", {
+    s3_bucket    = var.s3_bucket_name
+    app_zip_file = var.app_zip_file
+    app_port     = var.app_port
+    secret_name  = var.secret_name != null ? var.secret_name : local.db_secret_name
+    aws_region   = var.region
+  })) : null
 
   tags = merge(
     {

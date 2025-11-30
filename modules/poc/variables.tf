@@ -164,3 +164,39 @@ variable "ec2_instance_tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "s3_bucket_name" {
+  description = "S3 bucket name containing the application zip file"
+  type        = string
+  default     = null
+}
+
+variable "app_zip_file" {
+  description = "Name of the zip file in S3 bucket"
+  type        = string
+  default     = "app-poc.zip"
+}
+
+variable "app_port" {
+  description = "Port where the application runs"
+  type        = number
+  default     = 5000
+}
+
+variable "secret_name" {
+  description = "AWS Secrets Manager secret name for RDS credentials"
+  type        = string
+  default     = null
+}
+
+variable "iam_role_name" {
+  description = "Name of the existing IAM role for EC2 instances"
+  type        = string
+  default     = "ec2-s3-read-only"
+}
+
+variable "iam_role_arn" {
+  description = "ARN of the existing IAM role for EC2 instances (optional, will be constructed from name if not provided)"
+  type        = string
+  default     = null
+}

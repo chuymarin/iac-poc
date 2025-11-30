@@ -33,5 +33,13 @@ locals {
     ami           = data.aws_ami.amazon_linux.id
     instance_type = "t3.micro"
     key_name      = "chuymarin"
+    iam_role_name = "ec2-s3-read-only"
+  }
+
+  app = {
+    s3_bucket_name = "chuymarin-app-poc"
+    app_zip_file   = "app-poc.zip"
+    secret_name    = null
+    app_port       = 5000
   }
 }
