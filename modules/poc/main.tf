@@ -26,23 +26,28 @@ module "vpc" {
 
 # SG
 module "alb_sg" {
-  source = "terraform-aws-modules/security-group/aws//modules/http-443"
+  source = "terraform-aws-modules/security-group/aws//modules/http-80"
 
   name        = "alb-sg"
-  description = "Security group for alb-sg with HTTP ports open within VPC"
+  description = "Security group for ALB with HTTP port open from internet"
   vpc_id      = module.vpc.vpc_id
 
-  ingress_cidr_blocks = [var.cidr]
+  ingress_cidr_blocks = ["0.0.0.0/0"]
 }
 
 module "ec2_sg" {
   source = "terraform-aws-modules/security-group/aws//modules/http-80"
 
   name        = "ec2-sg"
-  description = "Security group for ec2-sg with HTTP ports open within VPC"
+  description = "Security group for EC2 with HTTP port open only from ALB"
   vpc_id      = module.vpc.vpc_id
 
-  ingress_cidr_blocks = [var.cidr]
+  ingress_with_source_security_group_id = [
+    {
+      rule                     = "http-80"
+      source_security_group_id = module.alb_sg.security_group_id
+    }
+  ]
 }
 
 module "db_sg" {
@@ -100,6 +105,25 @@ locals {
   )
 }
 
+# IAM Instance Profile using existing role
+data "aws_caller_identity" "current" {}
+
+data "aws_iam_role" "ec2_role" {
+  name = var.iam_role_name
+}
+
+resource "aws_iam_instance_profile" "ec2_profile" {
+  name = "${var.name}-ec2-profile"
+  role = data.aws_iam_role.ec2_role.name
+
+  tags = merge(
+    {
+      Name = "${var.name}-ec2-profile"
+    },
+    var.tags
+  )
+}
+
 # EC2
 module "ec2" {
   source = "terraform-aws-modules/ec2-instance/aws"
@@ -112,6 +136,7 @@ module "ec2" {
   subnet_id              = module.vpc.private_subnets[count.index]
   vpc_security_group_ids = [module.ec2_sg.security_group_id]
   create_security_group  = false
+  iam_instance_profile   = aws_iam_instance_profile.ec2_profile.name
   user_data = var.user_data_script_path != null && var.s3_bucket_name != null ? base64encode(templatefile("${path.module}/${var.user_data_script_path}", {
     s3_bucket    = var.s3_bucket_name
     app_zip_file = var.app_zip_file

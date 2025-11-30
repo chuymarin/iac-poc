@@ -27,6 +27,7 @@ module "poc" {
   ami           = local.ec2.ami
   instance_type = local.ec2.instance_type
   key_name      = local.ec2.key_name
+  iam_role_name = local.ec2.iam_role_name
 
   # App Values
   s3_bucket_name = local.app.s3_bucket_name

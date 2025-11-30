@@ -188,3 +188,15 @@ variable "secret_name" {
   type        = string
   default     = null
 }
+
+variable "iam_role_name" {
+  description = "Name of the existing IAM role for EC2 instances"
+  type        = string
+  default     = "ec2-s3-read-only"
+}
+
+variable "iam_role_arn" {
+  description = "ARN of the existing IAM role for EC2 instances (optional, will be constructed from name if not provided)"
+  type        = string
+  default     = null
+}
