@@ -28,6 +28,12 @@ module "poc" {
   instance_type = local.ec2.instance_type
   key_name      = local.ec2.key_name
 
+  # App Values
+  s3_bucket_name = local.app.s3_bucket_name
+  app_zip_file   = local.app.app_zip_file
+  app_port       = local.app.app_port
+  secret_name    = local.app.secret_name
+
   tags = {}
 
 }

@@ -25,6 +25,16 @@ module "vpc" {
 }
 
 # SG
+module "alb_sg" {
+  source = "terraform-aws-modules/security-group/aws//modules/http-443"
+
+  name        = "alb-sg"
+  description = "Security group for alb-sg with HTTP ports open within VPC"
+  vpc_id      = module.vpc.vpc_id
+
+  ingress_cidr_blocks = [var.cidr]
+}
+
 module "ec2_sg" {
   source = "terraform-aws-modules/security-group/aws//modules/http-80"
 
@@ -50,7 +60,6 @@ module "db_sg" {
   ]
 }
 
-
 # RDS
 module "db" {
   source = "terraform-aws-modules/rds/aws"
@@ -73,6 +82,8 @@ module "db" {
   username = var.username
   port     = var.port
 
+  manage_master_user_password = true
+
   tags = merge(
     {
       Name = var.identifier,
@@ -82,10 +93,17 @@ module "db" {
   )
 }
 
+locals {
+  db_secret_name = try(
+    join("-", slice(split("-", split("secret:", module.db.db_instance_master_user_secret[0].secret_arn)[1]), 0, length(split("-", split("secret:", module.db.db_instance_master_user_secret[0].secret_arn)[1])) - 1)),
+    ""
+  )
+}
+
 # EC2
 module "ec2" {
-  source  = "terraform-aws-modules/ec2-instance/aws"
-  count   = length(var.azs)
+  source = "terraform-aws-modules/ec2-instance/aws"
+  count  = length(var.azs)
 
   name                   = "instance-${var.azs[count.index]}"
   ami                    = var.ami
@@ -94,7 +112,13 @@ module "ec2" {
   subnet_id              = module.vpc.private_subnets[count.index]
   vpc_security_group_ids = [module.ec2_sg.security_group_id]
   create_security_group  = false
-  user_data              = var.user_data_script_path != null ? base64encode(file("${path.module}/${var.user_data_script_path}")) : null
+  user_data = var.user_data_script_path != null && var.s3_bucket_name != null ? base64encode(templatefile("${path.module}/${var.user_data_script_path}", {
+    s3_bucket    = var.s3_bucket_name
+    app_zip_file = var.app_zip_file
+    app_port     = var.app_port
+    secret_name  = var.secret_name != null ? var.secret_name : local.db_secret_name
+    aws_region   = var.region
+  })) : null
 
   tags = merge(
     {

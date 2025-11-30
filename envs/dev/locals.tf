@@ -34,4 +34,10 @@ locals {
     instance_type = "t3.micro"
     key_name      = "chuymarin"
   }
+
+  app = {
+    s3_bucket_name = "chuymarin-app-poc"
+    app_zip_file   = "app-poc.zip"
+    app_port       = 5000
+  }
 }

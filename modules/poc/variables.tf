@@ -164,3 +164,27 @@ variable "ec2_instance_tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "s3_bucket_name" {
+  description = "S3 bucket name containing the application zip file"
+  type        = string
+  default     = null
+}
+
+variable "app_zip_file" {
+  description = "Name of the zip file in S3 bucket"
+  type        = string
+  default     = "app-poc.zip"
+}
+
+variable "app_port" {
+  description = "Port where the application runs"
+  type        = number
+  default     = 5000
+}
+
+variable "secret_name" {
+  description = "AWS Secrets Manager secret name for RDS credentials"
+  type        = string
+  default     = null
+}
