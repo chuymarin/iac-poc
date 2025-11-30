@@ -39,6 +39,7 @@ locals {
   app = {
     s3_bucket_name = "chuymarin-app-poc"
     app_zip_file   = "app-poc.zip"
+    secret_name    = null
     app_port       = 5000
   }
 }
