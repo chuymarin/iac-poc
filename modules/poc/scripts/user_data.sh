@@ -31,12 +31,12 @@ systemctl enable nginx
 
 echo "=== Downloading application from S3 ==="
 mkdir -p $APP_DIR
-aws s3 cp s3://${S3_BUCKET}/${APP_ZIP_FILE} /tmp/${APP_ZIP_FILE}
+aws s3 cp s3://$${S3_BUCKET}/$${APP_ZIP_FILE} /tmp/$${APP_ZIP_FILE}
 
 echo "=== Extracting application ==="
 cd $APP_DIR
-unzip -q /tmp/${APP_ZIP_FILE} -d $APP_DIR
-rm /tmp/${APP_ZIP_FILE}
+unzip -q /tmp/$${APP_ZIP_FILE} -d $APP_DIR
+rm /tmp/$${APP_ZIP_FILE}
 
 echo "=== Installing Python dependencies ==="
 pip3 install -r requirements.txt
@@ -44,7 +44,7 @@ pip3 install -r requirements.txt
 echo "=== Configuring nginx as reverse proxy ==="
 cat > /etc/nginx/conf.d/app-poc.conf <<EOF
 upstream app_poc {
-    server localhost:${APP_PORT};
+    server localhost:$${APP_PORT};
 }
 
 server {
@@ -75,9 +75,9 @@ After=network.target
 [Service]
 Type=simple
 User=ec2-user
-WorkingDirectory=${APP_DIR}
-Environment="SECRET_NAME=${SECRET_NAME}"
-Environment="AWS_REGION=${AWS_REGION}"
+WorkingDirectory=$${APP_DIR}
+Environment="SECRET_NAME=$${SECRET_NAME}"
+Environment="AWS_REGION=$${AWS_REGION}"
 ExecStart=/usr/bin/python3 explore_db.py
 Restart=always
 RestartSec=10
@@ -115,5 +115,5 @@ echo "=== Summary ==="
 echo "Nginx status: $(systemctl is-active nginx)"
 echo "App POC status: $(systemctl is-active app-poc)"
 echo "Application directory: $APP_DIR"
-echo "Application port: ${APP_PORT}"
+echo "Application port: $${APP_PORT}"
 echo "=== User Data Script Completed at $(date) ==="

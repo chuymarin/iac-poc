@@ -35,6 +35,9 @@ module "poc" {
   app_port       = local.app.app_port
   secret_name    = local.app.secret_name
 
+  # Region
+  region = local.region
+
   tags = {}
 
 }
