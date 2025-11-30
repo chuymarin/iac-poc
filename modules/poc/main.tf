@@ -36,7 +36,7 @@ module "alb_sg" {
 }
 
 module "ec2_sg" {
-  source  = "terraform-aws-modules/security-group/aws"
+  source = "terraform-aws-modules/security-group/aws"
 
   name        = "ec2-sg"
   description = "Security group for EC2 with HTTP port open only from ALB"
@@ -63,7 +63,7 @@ module "ec2_sg" {
 }
 
 module "db_sg" {
-  source  = "terraform-aws-modules/security-group/aws"
+  source = "terraform-aws-modules/security-group/aws"
 
   name        = "db-sg"
   description = "Security group for db-sg with Postgresql ports open from ec2_sg"
@@ -162,11 +162,11 @@ module "ec2" {
   create_security_group  = false
   iam_instance_profile   = aws_iam_instance_profile.ec2_profile.name
   user_data = var.user_data_script_path != null && var.s3_bucket_name != null ? base64encode(templatefile("${path.module}/${var.user_data_script_path}", {
-    s3_bucket   = var.s3_bucket_name
+    s3_bucket    = var.s3_bucket_name
     app_zip_file = var.app_zip_file
-    app_port    = var.app_port
-    secret_name = var.secret_name != null ? var.secret_name : local.db_secret_name
-    aws_region  = var.region
+    app_port     = var.app_port
+    secret_name  = var.secret_name != null ? var.secret_name : local.db_secret_name
+    aws_region   = var.region
   })) : null
 
   tags = merge(
