@@ -36,7 +36,7 @@ module "alb_sg" {
 }
 
 module "ec2_sg" {
-  source = "terraform-aws-modules/security-group/aws//modules/http-80"
+  source  = "terraform-aws-modules/security-group/aws"
 
   name        = "ec2-sg"
   description = "Security group for EC2 with HTTP port open only from ALB"
@@ -44,14 +44,26 @@ module "ec2_sg" {
 
   ingress_with_source_security_group_id = [
     {
-      rule                     = "http-80"
+      from_port                = 80
+      to_port                  = 80
+      protocol                 = "tcp"
       source_security_group_id = module.alb_sg.security_group_id
+      description              = "HTTP from ALB"
     }
   ]
+
+  egress_rules = ["all-all"]
+
+  tags = merge(
+    {
+      Name = "ec2-sg"
+    },
+    var.tags
+  )
 }
 
 module "db_sg" {
-  source = "terraform-aws-modules/security-group/aws//modules/postgresql"
+  source  = "terraform-aws-modules/security-group/aws"
 
   name        = "db-sg"
   description = "Security group for db-sg with Postgresql ports open from ec2_sg"
@@ -59,10 +71,22 @@ module "db_sg" {
 
   ingress_with_source_security_group_id = [
     {
-      rule                     = "postgresql-tcp"
+      from_port                = 5432
+      to_port                  = 5432
+      protocol                 = "tcp"
       source_security_group_id = module.ec2_sg.security_group_id
+      description              = "PostgreSQL from EC2"
     }
   ]
+
+  egress_rules = ["all-all"]
+
+  tags = merge(
+    {
+      Name = "db-sg"
+    },
+    var.tags
+  )
 }
 
 # RDS
@@ -138,11 +162,11 @@ module "ec2" {
   create_security_group  = false
   iam_instance_profile   = aws_iam_instance_profile.ec2_profile.name
   user_data = var.user_data_script_path != null && var.s3_bucket_name != null ? base64encode(templatefile("${path.module}/${var.user_data_script_path}", {
-    s3_bucket    = var.s3_bucket_name
+    s3_bucket   = var.s3_bucket_name
     app_zip_file = var.app_zip_file
-    app_port     = var.app_port
-    secret_name  = var.secret_name != null ? var.secret_name : local.db_secret_name
-    aws_region   = var.region
+    app_port    = var.app_port
+    secret_name = var.secret_name != null ? var.secret_name : local.db_secret_name
+    aws_region  = var.region
   })) : null
 
   tags = merge(
