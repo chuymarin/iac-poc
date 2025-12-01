@@ -29,7 +29,7 @@ module "alb_sg" {
   source = "terraform-aws-modules/security-group/aws//modules/http-80"
 
   name        = "alb-sg"
-  description = "Security group for ALB with HTTP port open from internet"
+  description = "ALB SG"
   vpc_id      = module.vpc.vpc_id
 
   ingress_cidr_blocks = ["0.0.0.0/0"]
@@ -39,16 +39,16 @@ module "ec2_sg" {
   source = "terraform-aws-modules/security-group/aws"
 
   name        = "ec2-sg"
-  description = "Security group for EC2 with HTTP port open only from ALB"
+  description = "Private EC2 SG"
   vpc_id      = module.vpc.vpc_id
 
   ingress_with_source_security_group_id = [
     {
-      from_port                = 80
-      to_port                  = 80
+      from_port                = var.app_port
+      to_port                  = var.app_port
       protocol                 = "tcp"
       source_security_group_id = module.alb_sg.security_group_id
-      description              = "HTTP from ALB"
+      description              = "Application port from ALB"
     }
   ]
 
@@ -66,7 +66,7 @@ module "db_sg" {
   source = "terraform-aws-modules/security-group/aws"
 
   name        = "db-sg"
-  description = "Security group for db-sg with Postgresql ports open from ec2_sg"
+  description = "Private Database SG"
   vpc_id      = module.vpc.vpc_id
 
   ingress_with_source_security_group_id = [
@@ -177,5 +177,7 @@ module "ec2" {
     var.ec2_instance_tags
   )
 }
+
+# ALB
 
 # Route53
