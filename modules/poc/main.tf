@@ -177,10 +177,10 @@ locals {
   # Create a hash of user_data to force instance replacement when it changes
   user_data_hash = var.user_data_script_path != null && var.s3_bucket_name != null ? md5(base64encode(templatefile("${path.module}/${var.user_data_script_path}", {
     s3_bucket    = var.s3_bucket_name
-    app_zip_file  = var.app_zip_file
-    app_port      = var.app_port
-    secret_arn    = var.secret_arn != null ? var.secret_arn : local.db_secret_arn
-    aws_region    = var.region
+    app_zip_file = var.app_zip_file
+    app_port     = var.app_port
+    secret_arn   = var.secret_arn != null ? var.secret_arn : local.db_secret_arn
+    aws_region   = var.region
   }))) : ""
 }
 
@@ -275,10 +275,10 @@ module "alb" {
 
   target_groups = {
     app-instances = {
-      name_prefix      = "poc-tg"
-      protocol         = "HTTP"
-      port             = 80
-      target_type      = "instance"
+      name_prefix       = "poc-tg"
+      protocol          = "HTTP"
+      port              = 80
+      target_type       = "instance"
       create_attachment = false
 
       health_check = {
@@ -351,10 +351,10 @@ resource "aws_launch_template" "app" {
 
 # Auto Scaling Group
 resource "aws_autoscaling_group" "app" {
-  name                = "${var.name}-asg"
-  vpc_zone_identifier = module.vpc.private_subnets
-  target_group_arns   = [module.alb.target_groups["app-instances"].arn]
-  health_check_type   = "ELB"
+  name                      = "${var.name}-asg"
+  vpc_zone_identifier       = module.vpc.private_subnets
+  target_group_arns         = [module.alb.target_groups["app-instances"].arn]
+  health_check_type         = "ELB"
   health_check_grace_period = 300
 
   min_size         = length(var.azs)
