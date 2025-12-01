@@ -45,7 +45,7 @@ locals {
 
   alb = {
     certificate_arn   = "arn:aws:acm:${local.region}:${data.aws_caller_identity.current.account_id}:certificate/a6d27d39-5851-4c8e-8019-ad20633c4d7c"
-    domain_name       = "dev.app-poc.chuymarin.com"
+    domain_name       = "dev-app-poc.chuymarin.com"
     route53_zone_name = "chuymarin.com"
   }
 }
