@@ -218,7 +218,7 @@ module "ec2" {
   vpc_security_group_ids = [module.ec2_sg.security_group_id]
   create_security_group  = false
   iam_instance_profile   = aws_iam_instance_profile.ec2_profile.name
-  user_data              = var.user_data_script_path != null && var.s3_bucket_name != null ? base64encode(templatefile("${path.module}/${var.user_data_script_path}", {
+  user_data = var.user_data_script_path != null && var.s3_bucket_name != null ? base64encode(templatefile("${path.module}/${var.user_data_script_path}", {
     s3_bucket    = var.s3_bucket_name
     app_zip_file = var.app_zip_file
     app_port     = var.app_port
