@@ -4,6 +4,9 @@
 # .tfstate files
 *.tfstate
 *.tfstate.*
+*.tfplan
+tfplan
+envs/*/tfplan
 
 # Crash log files
 crash.log
@@ -35,6 +38,7 @@ override.tf.json
 # Ignore CLI configuration files
 .terraformrc
 terraform.rc
+.terraform.lock.hcl
 
 # app-poc
 app-poc/

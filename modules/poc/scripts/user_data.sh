@@ -11,7 +11,7 @@ S3_BUCKET="${s3_bucket}"
 APP_ZIP_FILE="${app_zip_file}"
 APP_DIR="/opt/app-poc"
 APP_PORT="${app_port}"
-SECRET_NAME="${secret_name}"
+SECRET_ARN="${secret_arn}"
 AWS_REGION="${aws_region}"
 
 yum update -y
@@ -24,6 +24,18 @@ yum install -y aws-cli
 
 echo "=== Installing unzip ==="
 yum install -y unzip
+
+echo "=== Installing nginx (basic, no proxy config) ==="
+amazon-linux-extras install nginx1 -y
+systemctl enable nginx
+systemctl start nginx
+
+# Verify nginx is running on port 80
+if systemctl is-active --quiet nginx; then
+  echo "SUCCESS: Nginx is running on port 80"
+else
+  echo "WARNING: Nginx might not be running"
+fi
 
 echo "=== Downloading application from S3 ==="
 mkdir -p $APP_DIR
@@ -64,7 +76,7 @@ After=network.target
 Type=simple
 User=ec2-user
 WorkingDirectory=$${APP_DIR}
-Environment="SECRET_NAME=$${SECRET_NAME}"
+Environment="SECRET_NAME=$${SECRET_ARN}"
 Environment="AWS_REGION=$${AWS_REGION}"
 ExecStart=/usr/bin/python3 explore_db.py
 Restart=always

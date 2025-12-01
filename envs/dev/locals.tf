@@ -39,7 +39,13 @@ locals {
   app = {
     s3_bucket_name = "chuymarin-app-poc"
     app_zip_file   = "app-poc.zip"
-    secret_name    = null
+    secret_arn     = null # Will use ARN from RDS module automatically
     app_port       = 5000
+  }
+
+  alb = {
+    certificate_arn   = "arn:aws:acm:${local.region}:${data.aws_caller_identity.current.account_id}:certificate/a6d27d39-5851-4c8e-8019-ad20633c4d7c"
+    domain_name       = "dev.app-poc.chuymarin.com"
+    route53_zone_name = "chuymarin.com"
   }
 }

@@ -183,8 +183,8 @@ variable "app_port" {
   default     = 5000
 }
 
-variable "secret_name" {
-  description = "AWS Secrets Manager secret name for RDS credentials"
+variable "secret_arn" {
+  description = "AWS Secrets Manager secret ARN for RDS credentials (if not provided, will use the ARN from RDS module)"
   type        = string
   default     = null
 }
@@ -197,6 +197,28 @@ variable "iam_role_name" {
 
 variable "iam_role_arn" {
   description = "ARN of the existing IAM role for EC2 instances (optional, will be constructed from name if not provided)"
+  type        = string
+  default     = null
+}
+
+################################################################################
+# ALB
+################################################################################
+
+variable "certificate_arn" {
+  description = "ARN of the ACM certificate for HTTPS listener"
+  type        = string
+  default     = null
+}
+
+variable "domain_name" {
+  description = "Domain name for Route53 record (e.g., dev.app-poc.chuymarin.com)"
+  type        = string
+  default     = null
+}
+
+variable "route53_zone_name" {
+  description = "Route53 hosted zone name (e.g., chuymarin.com)"
   type        = string
   default     = null
 }

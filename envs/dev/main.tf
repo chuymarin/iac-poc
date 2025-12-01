@@ -33,10 +33,15 @@ module "poc" {
   s3_bucket_name = local.app.s3_bucket_name
   app_zip_file   = local.app.app_zip_file
   app_port       = local.app.app_port
-  secret_name    = local.app.secret_name
+  secret_arn     = local.app.secret_arn
 
   # Region
   region = local.region
+
+  # ALB Values
+  certificate_arn   = local.alb.certificate_arn
+  domain_name       = local.alb.domain_name
+  route53_zone_name = local.alb.route53_zone_name
 
   tags = {}
 
