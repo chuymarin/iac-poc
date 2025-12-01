@@ -183,8 +183,8 @@ variable "app_port" {
   default     = 5000
 }
 
-variable "secret_name" {
-  description = "AWS Secrets Manager secret name for RDS credentials"
+variable "secret_arn" {
+  description = "AWS Secrets Manager secret ARN for RDS credentials (if not provided, will use the ARN from RDS module)"
   type        = string
   default     = null
 }

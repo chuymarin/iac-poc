@@ -171,18 +171,16 @@ module "db" {
 }
 
 locals {
-  db_secret_name = try(
-    join("-", slice(split("-", split("secret:", module.db.db_instance_master_user_secret[0].secret_arn)[1]), 0, length(split("-", split("secret:", module.db.db_instance_master_user_secret[0].secret_arn)[1])) - 1)),
-    ""
-  )
+  # Get the ARN of the RDS master user secret
+  db_secret_arn = try(module.db.db_instance_master_user_secret_arn, "")
 
   # Create a hash of user_data to force instance replacement when it changes
   user_data_hash = var.user_data_script_path != null && var.s3_bucket_name != null ? md5(base64encode(templatefile("${path.module}/${var.user_data_script_path}", {
     s3_bucket    = var.s3_bucket_name
-    app_zip_file = var.app_zip_file
-    app_port     = var.app_port
-    secret_name  = var.secret_name != null ? var.secret_name : local.db_secret_name
-    aws_region   = var.region
+    app_zip_file  = var.app_zip_file
+    app_port      = var.app_port
+    secret_arn    = var.secret_arn != null ? var.secret_arn : local.db_secret_arn
+    aws_region    = var.region
   }))) : ""
 }
 
@@ -205,36 +203,36 @@ resource "aws_iam_instance_profile" "ec2_profile" {
   )
 }
 
-# EC2
-module "ec2" {
-  source = "terraform-aws-modules/ec2-instance/aws"
-  count  = length(var.azs)
-
-  name                   = "instance-${var.azs[count.index]}${local.user_data_hash != "" ? "-${substr(local.user_data_hash, 0, 8)}" : ""}"
-  ami                    = var.ami
-  instance_type          = var.instance_type
-  key_name               = var.key_name
-  subnet_id              = module.vpc.private_subnets[count.index]
-  vpc_security_group_ids = [module.ec2_sg.security_group_id]
-  create_security_group  = false
-  iam_instance_profile   = aws_iam_instance_profile.ec2_profile.name
-  user_data = var.user_data_script_path != null && var.s3_bucket_name != null ? base64encode(templatefile("${path.module}/${var.user_data_script_path}", {
-    s3_bucket    = var.s3_bucket_name
-    app_zip_file = var.app_zip_file
-    app_port     = var.app_port
-    secret_name  = var.secret_name != null ? var.secret_name : local.db_secret_name
-    aws_region   = var.region
-  })) : null
-
-  tags = merge(
-    {
-      Name         = "instance-${var.azs[count.index]}",
-      UserDataHash = local.user_data_hash
-    },
-    var.tags,
-    var.ec2_instance_tags
-  )
-}
+# EC2 - COMENTADO PARA BACKUP
+# module "ec2" {
+#   source = "terraform-aws-modules/ec2-instance/aws"
+#   count  = length(var.azs)
+#
+#   name                   = "instance-${var.azs[count.index]}${local.user_data_hash != "" ? "-${substr(local.user_data_hash, 0, 8)}" : ""}"
+#   ami                    = var.ami
+#   instance_type          = var.instance_type
+#   key_name               = var.key_name
+#   subnet_id              = module.vpc.private_subnets[count.index]
+#   vpc_security_group_ids = [module.ec2_sg.security_group_id]
+#   create_security_group  = false
+#   iam_instance_profile   = aws_iam_instance_profile.ec2_profile.name
+#   user_data = var.user_data_script_path != null && var.s3_bucket_name != null ? base64encode(templatefile("${path.module}/${var.user_data_script_path}", {
+#     s3_bucket    = var.s3_bucket_name
+#     app_zip_file = var.app_zip_file
+#     app_port     = var.app_port
+#     secret_name  = var.secret_name != null ? var.secret_name : local.db_secret_name
+#     aws_region   = var.region
+#   })) : null
+#
+#   tags = merge(
+#     {
+#       Name         = "instance-${var.azs[count.index]}",
+#       UserDataHash = local.user_data_hash
+#     },
+#     var.tags,
+#     var.ec2_instance_tags
+#   )
+# }
 
 # Route53 Zone Data Source
 data "aws_route53_zone" "main" {
@@ -277,10 +275,11 @@ module "alb" {
 
   target_groups = {
     app-instances = {
-      name_prefix = "poc-tg"
-      protocol    = "HTTP"
-      port        = 80
-      target_type = "instance"
+      name_prefix      = "poc-tg"
+      protocol         = "HTTP"
+      port             = 80
+      target_type      = "instance"
+      create_attachment = false
 
       health_check = {
         enabled             = true
@@ -293,15 +292,6 @@ module "alb" {
         interval            = 30
         matcher             = "200-399"
       }
-    }
-  }
-
-  additional_target_group_attachments = {
-    for idx in range(length(module.ec2)) : "instance-${idx}" => {
-      target_group_key = "app-instances"
-      target_type      = "instance"
-      target_id        = module.ec2[idx].id
-      port             = 80
     }
   }
 
@@ -319,4 +309,79 @@ module "alb" {
     },
     var.tags
   )
+}
+
+# Launch Template
+resource "aws_launch_template" "app" {
+  name_prefix   = "${var.name}-lt-"
+  image_id      = var.ami
+  instance_type = var.instance_type
+  key_name      = var.key_name
+
+  vpc_security_group_ids = [module.ec2_sg.security_group_id]
+
+  iam_instance_profile {
+    name = aws_iam_instance_profile.ec2_profile.name
+  }
+
+  user_data = var.user_data_script_path != null && var.s3_bucket_name != null ? base64encode(templatefile("${path.module}/${var.user_data_script_path}", {
+    s3_bucket    = var.s3_bucket_name
+    app_zip_file = var.app_zip_file
+    app_port     = var.app_port
+    secret_arn   = var.secret_arn != null ? var.secret_arn : local.db_secret_arn
+    aws_region   = var.region
+  })) : null
+
+  tag_specifications {
+    resource_type = "instance"
+    tags = merge(
+      {
+        Name         = "${var.name}-instance"
+        UserDataHash = local.user_data_hash
+      },
+      var.tags,
+      var.ec2_instance_tags
+    )
+  }
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+# Auto Scaling Group
+resource "aws_autoscaling_group" "app" {
+  name                = "${var.name}-asg"
+  vpc_zone_identifier = module.vpc.private_subnets
+  target_group_arns   = [module.alb.target_groups["app-instances"].arn]
+  health_check_type   = "ELB"
+  health_check_grace_period = 300
+
+  min_size         = length(var.azs)
+  max_size         = length(var.azs)
+  desired_capacity = length(var.azs)
+
+  launch_template {
+    id      = aws_launch_template.app.id
+    version = "$Latest"
+  }
+
+  tag {
+    key                 = "Name"
+    value               = "${var.name}-asg"
+    propagate_at_launch = true
+  }
+
+  dynamic "tag" {
+    for_each = var.tags
+    content {
+      key                 = tag.key
+      value               = tag.value
+      propagate_at_launch = true
+    }
+  }
+
+  lifecycle {
+    create_before_destroy = true
+  }
 }

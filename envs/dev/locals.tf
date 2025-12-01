@@ -39,7 +39,7 @@ locals {
   app = {
     s3_bucket_name = "chuymarin-app-poc"
     app_zip_file   = "app-poc.zip"
-    secret_name    = null
+    secret_arn     = null  # Will use ARN from RDS module automatically
     app_port       = 5000
   }
 
