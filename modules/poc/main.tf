@@ -26,13 +26,37 @@ module "vpc" {
 
 # SG
 module "alb_sg" {
-  source = "terraform-aws-modules/security-group/aws//modules/http-80"
+  source = "terraform-aws-modules/security-group/aws"
 
   name        = "alb-sg"
   description = "ALB SG"
   vpc_id      = module.vpc.vpc_id
 
-  ingress_cidr_blocks = ["0.0.0.0/0"]
+  ingress_with_cidr_blocks = [
+    {
+      from_port   = 80
+      to_port     = 80
+      protocol    = "tcp"
+      cidr_blocks = "0.0.0.0/0"
+      description = "HTTP from internet"
+    },
+    {
+      from_port   = 443
+      to_port     = 443
+      protocol    = "tcp"
+      cidr_blocks = "0.0.0.0/0"
+      description = "HTTPS from internet"
+    }
+  ]
+
+  egress_rules = ["all-all"]
+
+  tags = merge(
+    {
+      Name = "alb-sg"
+    },
+    var.tags
+  )
 }
 
 module "ec2_sg" {
@@ -49,6 +73,30 @@ module "ec2_sg" {
       protocol                 = "tcp"
       source_security_group_id = module.alb_sg.security_group_id
       description              = "Application port from ALB"
+    },
+    {
+      from_port                = 80
+      to_port                  = 80
+      protocol                 = "tcp"
+      source_security_group_id = module.alb_sg.security_group_id
+      description              = "HTTP health check from ALB"
+    }
+  ]
+
+  ingress_with_cidr_blocks = [
+    {
+      from_port   = 80
+      to_port     = 80
+      protocol    = "tcp"
+      cidr_blocks = var.cidr
+      description = "HTTP from VPC CIDR"
+    },
+    {
+      from_port   = var.app_port
+      to_port     = var.app_port
+      protocol    = "tcp"
+      cidr_blocks = var.cidr
+      description = "Application port from VPC CIDR"
     }
   ]
 
@@ -127,6 +175,15 @@ locals {
     join("-", slice(split("-", split("secret:", module.db.db_instance_master_user_secret[0].secret_arn)[1]), 0, length(split("-", split("secret:", module.db.db_instance_master_user_secret[0].secret_arn)[1])) - 1)),
     ""
   )
+
+  # Create a hash of user_data to force instance replacement when it changes
+  user_data_hash = var.user_data_script_path != null && var.s3_bucket_name != null ? md5(base64encode(templatefile("${path.module}/${var.user_data_script_path}", {
+    s3_bucket    = var.s3_bucket_name
+    app_zip_file = var.app_zip_file
+    app_port     = var.app_port
+    secret_name  = var.secret_name != null ? var.secret_name : local.db_secret_name
+    aws_region   = var.region
+  }))) : ""
 }
 
 # IAM Instance Profile using existing role
@@ -153,7 +210,7 @@ module "ec2" {
   source = "terraform-aws-modules/ec2-instance/aws"
   count  = length(var.azs)
 
-  name                   = "instance-${var.azs[count.index]}"
+  name                   = "instance-${var.azs[count.index]}${local.user_data_hash != "" ? "-${substr(local.user_data_hash, 0, 8)}" : ""}"
   ami                    = var.ami
   instance_type          = var.instance_type
   key_name               = var.key_name
@@ -161,7 +218,7 @@ module "ec2" {
   vpc_security_group_ids = [module.ec2_sg.security_group_id]
   create_security_group  = false
   iam_instance_profile   = aws_iam_instance_profile.ec2_profile.name
-  user_data = var.user_data_script_path != null && var.s3_bucket_name != null ? base64encode(templatefile("${path.module}/${var.user_data_script_path}", {
+  user_data              = var.user_data_script_path != null && var.s3_bucket_name != null ? base64encode(templatefile("${path.module}/${var.user_data_script_path}", {
     s3_bucket    = var.s3_bucket_name
     app_zip_file = var.app_zip_file
     app_port     = var.app_port
@@ -171,13 +228,95 @@ module "ec2" {
 
   tags = merge(
     {
-      Name = "instance-${var.azs[count.index]}",
+      Name         = "instance-${var.azs[count.index]}",
+      UserDataHash = local.user_data_hash
     },
     var.tags,
     var.ec2_instance_tags
   )
 }
 
-# ALB
+# Route53 Zone Data Source
+data "aws_route53_zone" "main" {
+  count = var.route53_zone_name != null ? 1 : 0
+  name  = var.route53_zone_name
+}
 
-# Route53
+# ALB
+module "alb" {
+  source = "terraform-aws-modules/alb/aws"
+
+  name    = "${var.name}-alb"
+  vpc_id  = module.vpc.vpc_id
+  subnets = module.vpc.public_subnets
+
+  security_groups = [module.alb_sg.security_group_id]
+
+  enable_deletion_protection = false
+  internal                   = false
+
+  listeners = {
+    http-redirect = {
+      port     = 80
+      protocol = "HTTP"
+      redirect = {
+        port        = "443"
+        protocol    = "HTTPS"
+        status_code = "HTTP_301"
+      }
+    }
+    https = {
+      port            = 443
+      protocol        = "HTTPS"
+      certificate_arn = var.certificate_arn
+      forward = {
+        target_group_key = "app-instances"
+      }
+    }
+  }
+
+  target_groups = {
+    app-instances = {
+      name_prefix = "${var.name}-tg-"
+      protocol    = "HTTP"
+      port        = 80
+      target_type = "instance"
+
+      health_check = {
+        enabled             = true
+        path                = "/"
+        protocol            = "HTTP"
+        port                = "traffic-port"
+        healthy_threshold   = 2
+        unhealthy_threshold = 2
+        timeout             = 5
+        interval            = 30
+        matcher             = "200-399"
+      }
+    }
+  }
+
+  additional_target_group_attachments = {
+    for idx, instance in module.ec2 : "instance-${idx}" => {
+      target_group_key = "app-instances"
+      target_type      = "instance"
+      target_id        = instance.id
+      port             = 80
+    }
+  }
+
+  route53_records = var.domain_name != null && var.route53_zone_name != null ? {
+    app = {
+      name    = var.domain_name
+      type    = "A"
+      zone_id = data.aws_route53_zone.main[0].zone_id
+    }
+  } : {}
+
+  tags = merge(
+    {
+      Name = "${var.name}-alb"
+    },
+    var.tags
+  )
+}

@@ -42,4 +42,10 @@ locals {
     secret_name    = null
     app_port       = 5000
   }
+
+  alb = {
+    certificate_arn   = "arn:aws:acm:us-east-1:786415272974:certificate/a6d27d39-5851-4c8e-8019-ad20633c4d7c"
+    domain_name       = "dev.app-poc.chuymarin.com"
+    route53_zone_name = "chuymarin.com"
+  }
 }

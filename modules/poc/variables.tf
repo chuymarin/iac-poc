@@ -200,3 +200,25 @@ variable "iam_role_arn" {
   type        = string
   default     = null
 }
+
+################################################################################
+# ALB
+################################################################################
+
+variable "certificate_arn" {
+  description = "ARN of the ACM certificate for HTTPS listener"
+  type        = string
+  default     = null
+}
+
+variable "domain_name" {
+  description = "Domain name for Route53 record (e.g., dev.app-poc.chuymarin.com)"
+  type        = string
+  default     = null
+}
+
+variable "route53_zone_name" {
+  description = "Route53 hosted zone name (e.g., chuymarin.com)"
+  type        = string
+  default     = null
+}

@@ -25,6 +25,18 @@ yum install -y aws-cli
 echo "=== Installing unzip ==="
 yum install -y unzip
 
+echo "=== Installing nginx (basic, no proxy config) ==="
+amazon-linux-extras install nginx1 -y
+systemctl enable nginx
+systemctl start nginx
+
+# Verify nginx is running on port 80
+if systemctl is-active --quiet nginx; then
+  echo "SUCCESS: Nginx is running on port 80"
+else
+  echo "WARNING: Nginx might not be running"
+fi
+
 echo "=== Downloading application from S3 ==="
 mkdir -p $APP_DIR
 aws s3 cp s3://$${S3_BUCKET}/$${APP_ZIP_FILE} /tmp/$${APP_ZIP_FILE}
