@@ -297,10 +297,10 @@ module "alb" {
   }
 
   additional_target_group_attachments = {
-    for idx, instance in module.ec2 : "instance-${idx}" => {
+    for idx in range(length(module.ec2)) : "instance-${idx}" => {
       target_group_key = "app-instances"
       target_type      = "instance"
-      target_id        = instance.id
+      target_id        = module.ec2[idx].id
       port             = 80
     }
   }
