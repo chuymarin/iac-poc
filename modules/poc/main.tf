@@ -175,13 +175,7 @@ locals {
   db_secret_arn = try(module.db.db_instance_master_user_secret_arn, "")
 
   # Create a hash of user_data to force instance replacement when it changes
-  user_data_hash = var.user_data_script_path != null && var.s3_bucket_name != null ? md5(base64encode(templatefile("${path.module}/${var.user_data_script_path}", {
-    s3_bucket    = var.s3_bucket_name
-    app_zip_file = var.app_zip_file
-    app_port     = var.app_port
-    secret_arn   = var.secret_arn != null ? var.secret_arn : local.db_secret_arn
-    aws_region   = var.region
-  }))) : ""
+  user_data_hash = var.user_data_script_path != null ? md5(base64encode(file("${path.module}/${var.user_data_script_path}"))) : ""
 }
 
 # IAM Instance Profile using existing role
@@ -324,13 +318,7 @@ resource "aws_launch_template" "app" {
     name = aws_iam_instance_profile.ec2_profile.name
   }
 
-  user_data = var.user_data_script_path != null && var.s3_bucket_name != null ? base64encode(templatefile("${path.module}/${var.user_data_script_path}", {
-    s3_bucket    = var.s3_bucket_name
-    app_zip_file = var.app_zip_file
-    app_port     = var.app_port
-    secret_arn   = var.secret_arn != null ? var.secret_arn : local.db_secret_arn
-    aws_region   = var.region
-  })) : null
+  user_data = var.user_data_script_path != null ? base64encode(file("${path.module}/${var.user_data_script_path}")) : null
 
   tag_specifications {
     resource_type = "instance"

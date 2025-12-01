@@ -2,30 +2,12 @@
 set -e
 
 LOG_FILE="/var/log/user_data.log"
-exec > >(tee -a $LOG_FILE) 2>&1
 
 echo "=== User Data Script Started at $(date) ==="
 
-# Variables from Terraform template
-S3_BUCKET="${s3_bucket}"
-APP_ZIP_FILE="${app_zip_file}"
-APP_DIR="/opt/app-poc"
-APP_PORT="${app_port}"
-SECRET_ARN="${secret_arn}"
-AWS_REGION="${aws_region}"
-
 yum update -y
 
-echo "=== Installing Python and dependencies ==="
-yum install -y python3 python3-pip
-
-echo "=== Installing AWS CLI ==="
-yum install -y aws-cli
-
-echo "=== Installing unzip ==="
-yum install -y unzip
-
-echo "=== Installing nginx (basic, no proxy config) ==="
+echo "=== Installing nginx ==="
 amazon-linux-extras install nginx1 -y
 systemctl enable nginx
 systemctl start nginx
@@ -35,95 +17,151 @@ if systemctl is-active --quiet nginx; then
   echo "SUCCESS: Nginx is running on port 80"
 else
   echo "WARNING: Nginx might not be running"
+  systemctl status nginx || true
 fi
 
-echo "=== Downloading application from S3 ==="
-mkdir -p $APP_DIR
-aws s3 cp s3://$${S3_BUCKET}/$${APP_ZIP_FILE} /tmp/$${APP_ZIP_FILE}
+echo "=== Installing Docker ==="
+yum install -y docker
+systemctl enable docker
+systemctl start docker
 
-echo "=== Extracting application ==="
-cd $APP_DIR
-unzip -q /tmp/$${APP_ZIP_FILE}
-rm /tmp/$${APP_ZIP_FILE}
-
-# Handle case where zip might extract to a subdirectory
-if [ -d "app-poc" ]; then
-  echo "Moving files from app-poc subdirectory to $APP_DIR"
-  mv app-poc/* .
-  mv app-poc/.* . 2>/dev/null || true
-  rmdir app-poc
-fi
-
-echo "=== Listing extracted files ==="
-ls -la $APP_DIR
-
-echo "=== Installing Python dependencies ==="
-if [ -f "requirements.txt" ]; then
-  pip3 install -r requirements.txt
+# Verify docker is running
+if systemctl is-active --quiet docker; then
+  echo "SUCCESS: Docker is running"
 else
-  echo "ERROR: requirements.txt not found. Contents of $APP_DIR:"
-  ls -la $APP_DIR
+  echo "WARNING: Docker might not be running"
+  systemctl status docker || true
+fi
+
+# Add ec2-user to docker group
+usermod -aG docker ec2-user
+
+echo "=== Installing PostgreSQL client ==="
+amazon-linux-extras install postgresql14 -y
+
+# Verify postgresql client is installed
+if command -v psql >/dev/null 2>&1; then
+  echo "SUCCESS: PostgreSQL client is installed"
+  psql --version
+else
+  echo "WARNING: PostgreSQL client might not be installed correctly"
+fi
+
+echo "=== Installing AWS CLI ==="
+yum install -y aws-cli
+
+echo "=== Obtaining RDS database information ==="
+DB_IDENTIFIER="iac-poc-db"
+AWS_REGION="us-east-1"
+
+# Get master secret ARN from RDS instance
+echo "Getting master secret ARN from RDS instance..."
+MASTER_SECRET_ARN=$(aws rds describe-db-instances \
+  --db-instance-identifier ${DB_IDENTIFIER} \
+  --region ${AWS_REGION} \
+  --query 'DBInstances[0].MasterUserSecret.SecretArn' \
+  --output text)
+
+if [ -z "${MASTER_SECRET_ARN}" ] || [ "${MASTER_SECRET_ARN}" = "None" ]; then
+  echo "ERROR: Could not retrieve master secret ARN"
   exit 1
 fi
 
-echo "=== Setting environment variables ==="
-cat > /etc/systemd/system/app-poc.service <<EOF
-[Unit]
-Description=App POC Flask Application
-After=network.target
+echo "Master Secret ARN: ${MASTER_SECRET_ARN}"
 
-[Service]
-Type=simple
-User=ec2-user
-WorkingDirectory=$${APP_DIR}
-Environment="SECRET_NAME=$${SECRET_ARN}"
-Environment="AWS_REGION=$${AWS_REGION}"
-ExecStart=/usr/bin/python3 explore_db.py
-Restart=always
-RestartSec=10
+# Get user and password from Secrets Manager
+echo "Retrieving credentials from Secrets Manager..."
+SECRET_JSON=$(aws secretsmanager get-secret-value \
+  --secret-id ${MASTER_SECRET_ARN} \
+  --region ${AWS_REGION} \
+  --query 'SecretString' \
+  --output text)
 
-[Install]
-WantedBy=multi-user.target
+if [ -z "${SECRET_JSON}" ]; then
+  echo "ERROR: Could not retrieve secret from Secrets Manager"
+  exit 1
+fi
+
+# Extract username and password from JSON
+DB_USERNAME=$(echo ${SECRET_JSON} | grep -o '"username":"[^"]*' | cut -d'"' -f4)
+DB_PASSWORD=$(echo ${SECRET_JSON} | grep -o '"password":"[^"]*' | cut -d'"' -f4)
+
+if [ -z "${DB_USERNAME}" ] || [ -z "${DB_PASSWORD}" ]; then
+  echo "ERROR: Could not extract username or password from secret"
+  exit 1
+fi
+
+echo "Database Username: ${DB_USERNAME}"
+
+# Get DB endpoint
+echo "Getting database endpoint..."
+DB_ENDPOINT=$(aws rds describe-db-instances \
+  --db-instance-identifier ${DB_IDENTIFIER} \
+  --region ${AWS_REGION} \
+  --query 'DBInstances[0].Endpoint.Address' \
+  --output text)
+
+if [ -z "${DB_ENDPOINT}" ] || [ "${DB_ENDPOINT}" = "None" ]; then
+  echo "ERROR: Could not retrieve database endpoint"
+  exit 1
+fi
+
+echo "Database Endpoint: ${DB_ENDPOINT}"
+
+# Get DB name
+echo "Getting database name..."
+DB_NAME=$(aws rds describe-db-instances \
+  --db-instance-identifier ${DB_IDENTIFIER} \
+  --region ${AWS_REGION} \
+  --query 'DBInstances[0].DBName' \
+  --output text)
+
+if [ -z "${DB_NAME}" ] || [ "${DB_NAME}" = "None" ]; then
+  echo "ERROR: Could not retrieve database name"
+  exit 1
+fi
+
+echo "Database Name: ${DB_NAME}"
+
+# Get DB port
+echo "Getting database port..."
+DB_PORT=$(aws rds describe-db-instances \
+  --db-instance-identifier ${DB_IDENTIFIER} \
+  --region ${AWS_REGION} \
+  --query 'DBInstances[0].Endpoint.Port' \
+  --output text)
+
+if [ -z "${DB_PORT}" ] || [ "${DB_PORT}" = "None" ]; then
+  echo "ERROR: Could not retrieve database port"
+  exit 1
+fi
+
+echo "Database Port: ${DB_PORT}"
+
+# Connect to database using psql and show some info
+echo "=== Connecting to database with psql ==="
+export PGPASSWORD=${DB_PASSWORD}
+
+psql -h ${DB_ENDPOINT} -p ${DB_PORT} -U ${DB_USERNAME} -d ${DB_NAME} <<EOF
+SELECT version();
+SELECT current_database();
+SELECT current_user;
+\dt
+\q
 EOF
 
-echo "=== Starting application service ==="
-systemctl daemon-reload
-systemctl enable app-poc
-systemctl start app-poc
+if [ $? -eq 0 ]; then
+  echo "SUCCESS: Successfully connected to database and retrieved information"
+else
+  echo "WARNING: Database connection or query failed"
+fi
+
+unset PGPASSWORD
 
 echo "=== Validating services ==="
-sleep 5
-
-if systemctl is-active --quiet app-poc; then
-  echo "SUCCESS: App POC service is running"
-else
-  echo "WARNING: App POC service might not be running"
-  systemctl status app-poc || true
-fi
-
-echo "=== Validating application port ==="
-# Wait a bit more for the app to fully start
-sleep 3
-
-# Check if the port is listening
-if command -v nc >/dev/null 2>&1; then
-  if nc -z localhost $${APP_PORT} 2>/dev/null; then
-    echo "SUCCESS: Application is listening on port $${APP_PORT}"
-  else
-    echo "WARNING: Application might not be listening on port $${APP_PORT}"
-  fi
-elif command -v curl >/dev/null 2>&1; then
-  if curl -f http://localhost:$${APP_PORT}/health >/dev/null 2>&1; then
-    echo "SUCCESS: Application is responding on port $${APP_PORT}"
-  else
-    echo "WARNING: Application might not be responding on port $${APP_PORT}"
-  fi
-else
-  echo "INFO: Cannot validate port (nc and curl not available)"
-fi
+sleep 2
 
 echo "=== Summary ==="
-echo "App POC status: $(systemctl is-active app-poc)"
-echo "Application directory: $APP_DIR"
-echo "Application port: $${APP_PORT}"
+echo "Nginx status: $(systemctl is-active nginx)"
+echo "Docker status: $(systemctl is-active docker)"
 echo "=== User Data Script Completed at $(date) ==="
