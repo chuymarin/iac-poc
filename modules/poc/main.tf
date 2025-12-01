@@ -277,7 +277,7 @@ module "alb" {
 
   target_groups = {
     app-instances = {
-      name_prefix = "${var.name}-tg-"
+      name_prefix = "poc-tg"
       protocol    = "HTTP"
       port        = 80
       target_type = "instance"
